@@ -297,4 +297,4 @@ Thanks to [dadevel](https://github.com/dadevel) for the [impacket-shell-integrat
 
 ## Author
 
-Created for use with [Ludus](https://docs.ludus.cloud).
+Created by [mojeda101](https://github.com/mojeda101) for use with [Ludus](https://docs.ludus.cloud).
