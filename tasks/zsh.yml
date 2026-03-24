@@ -1,0 +1,145 @@
+---
+# ---------------------------------------------------------------------------
+# oh-my-zsh
+# ---------------------------------------------------------------------------
+- name: Check if oh-my-zsh is installed
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_user_home }}/.oh-my-zsh"
+  register: _omz_dir
+
+- name: Download oh-my-zsh installer
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh
+    dest: /tmp/omz_install.sh
+    mode: "0755"
+    force: true
+  become: true
+  when:
+    - ludus_kali_omz_install | bool
+    - not _omz_dir.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Install oh-my-zsh (unattended)
+  ansible.builtin.command:
+    cmd: sh /tmp/omz_install.sh --unattended --keep-zshrc
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    RUNZSH: "no"
+    CHSH: "no"
+  when:
+    - ludus_kali_omz_install | bool
+    - not _omz_dir.stat.exists or ludus_kali_force_reinstall | bool
+  changed_when: true
+
+- name: Remove oh-my-zsh installer script
+  ansible.builtin.file:
+    path: /tmp/omz_install.sh
+    state: absent
+  become: true
+
+# ---------------------------------------------------------------------------
+# Powerlevel10k
+# ---------------------------------------------------------------------------
+- name: Check if powerlevel10k is installed
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_user_home }}/.oh-my-zsh/custom/themes/powerlevel10k"
+  register: _p10k_dir
+
+- name: Clone powerlevel10k theme
+  ansible.builtin.git:
+    repo: "{{ ludus_kali_p10k_repo }}"
+    dest: "{{ ludus_kali_user_home }}/.oh-my-zsh/custom/themes/powerlevel10k"
+    depth: "{{ ludus_kali_p10k_depth }}"
+    version: master
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when:
+    - ludus_kali_omz_install | bool
+    - not _p10k_dir.stat.exists or ludus_kali_force_reinstall | bool
+
+# ---------------------------------------------------------------------------
+# oh-my-zsh plugins
+# ---------------------------------------------------------------------------
+- name: Clone zsh-autosuggestions plugin
+  ansible.builtin.git:
+    repo: https://github.com/zsh-users/zsh-autosuggestions.git
+    dest: "{{ ludus_kali_user_home }}/.oh-my-zsh/custom/plugins/zsh-autosuggestions"
+    depth: 1
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: "'zsh-autosuggestions' in ludus_kali_omz_extra_plugins"
+
+- name: Clone zsh-syntax-highlighting plugin
+  ansible.builtin.git:
+    repo: https://github.com/zsh-users/zsh-syntax-highlighting.git
+    dest: "{{ ludus_kali_user_home }}/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting"
+    depth: 1
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: "'zsh-syntax-highlighting' in ludus_kali_omz_extra_plugins"
+
+- name: Clone fzf-tab plugin
+  ansible.builtin.git:
+    repo: https://github.com/aloxaf/fzf-tab.git
+    dest: "{{ ludus_kali_user_home }}/.oh-my-zsh/custom/plugins/fzf-tab"
+    depth: 1
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: "'fzf-tab' in ludus_kali_omz_extra_plugins"
+
+# ---------------------------------------------------------------------------
+# .zshrc — use provided file or generate from template
+# ---------------------------------------------------------------------------
+- name: Copy custom .zshrc from files/
+  ansible.builtin.copy:
+    src: "{{ ludus_kali_zshrc_file }}"
+    dest: "{{ ludus_kali_user_home }}/.zshrc"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_zshrc_file | length > 0
+
+- name: Deploy .zshrc from template
+  ansible.builtin.template:
+    src: zshrc.j2
+    dest: "{{ ludus_kali_user_home }}/.zshrc"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_zshrc_file | length == 0
+
+# ---------------------------------------------------------------------------
+# .p10k.zsh — use provided file or deploy minimal instant-prompt config
+# ---------------------------------------------------------------------------
+- name: Copy custom .p10k.zsh from files/
+  ansible.builtin.copy:
+    src: "{{ ludus_kali_p10k_config_file }}"
+    dest: "{{ ludus_kali_user_home }}/.p10k.zsh"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_p10k_config_file | length > 0
+
+- name: Deploy default .p10k.zsh from files/
+  ansible.builtin.copy:
+    src: p10k.zsh
+    dest: "{{ ludus_kali_user_home }}/.p10k.zsh"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_p10k_config_file | length == 0
+
+# ---------------------------------------------------------------------------
+# Default shell
+# ---------------------------------------------------------------------------
+- name: Set zsh as default shell for {{ ludus_kali_user }}
+  ansible.builtin.user:
+    name: "{{ ludus_kali_user }}"
+    shell: "{{ ludus_kali_user_shell }}"
+  become: true
+  when: ludus_kali_zsh_default_shell | bool

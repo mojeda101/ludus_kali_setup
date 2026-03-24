@@ -1,0 +1,78 @@
+# .tmux.conf — managed by Ansible role ludus_kali_setup
+
+# ---------------------------------------------------------------------------
+# General
+# ---------------------------------------------------------------------------
+set -g default-terminal "screen-256color"
+set -ga terminal-overrides ",*256col*:Tc"
+set -g history-limit 50000
+set -g display-time 4000
+set -g status-interval 5
+set -g focus-events on
+
+# Start windows and panes at 1
+set -g base-index 1
+setw -g pane-base-index 1
+set -g renumber-windows on
+
+# Reduce escape-time for vim
+set -sg escape-time 10
+
+# ---------------------------------------------------------------------------
+# Key bindings — keep Ctrl-b, add vim-style pane navigation
+# ---------------------------------------------------------------------------
+# Reload config
+bind r source-file ~/.tmux.conf \; display "Config reloaded!"
+
+# Vim-style pane navigation
+bind h select-pane -L
+bind j select-pane -D
+bind k select-pane -U
+bind l select-pane -R
+
+# Split panes with | and -
+bind | split-window -h -c "#{pane_current_path}"
+bind - split-window -v -c "#{pane_current_path}"
+bind c new-window -c "#{pane_current_path}"
+
+# Pane resizing
+bind -r H resize-pane -L 5
+bind -r J resize-pane -D 5
+bind -r K resize-pane -U 5
+bind -r L resize-pane -R 5
+
+# ---------------------------------------------------------------------------
+# Mouse
+# ---------------------------------------------------------------------------
+set -g mouse on
+
+# ---------------------------------------------------------------------------
+# Copy mode (vim-keys)
+# ---------------------------------------------------------------------------
+setw -g mode-keys vi
+bind Enter copy-mode
+bind -T copy-mode-vi v send-keys -X begin-selection
+bind -T copy-mode-vi y send-keys -X copy-selection-and-cancel
+bind -T copy-mode-vi Escape send-keys -X cancel
+
+# ---------------------------------------------------------------------------
+# Status bar
+# ---------------------------------------------------------------------------
+set -g status-position bottom
+set -g status-style 'bg=#1e1e2e fg=#cdd6f4'
+set -g status-left '#[fg=#89b4fa,bold]  #S  '
+set -g status-right '#[fg=#a6e3a1]#{?window_zoomed_flag, ZOOM ,}#[fg=#89b4fa] %H:%M  %d-%b '
+set -g status-left-length 30
+set -g status-right-length 50
+
+setw -g window-status-current-style 'fg=#1e1e2e bg=#89b4fa bold'
+setw -g window-status-current-format ' #I:#W '
+setw -g window-status-style 'fg=#a6adc8'
+setw -g window-status-format ' #I:#W '
+
+# Pane border
+set -g pane-border-style 'fg=#313244'
+set -g pane-active-border-style 'fg=#89b4fa'
+
+# Message style
+set -g message-style 'bg=#89b4fa fg=#1e1e2e bold'

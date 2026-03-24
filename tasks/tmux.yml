@@ -1,0 +1,20 @@
+---
+- name: Copy custom .tmux.conf from files/
+  ansible.builtin.copy:
+    src: "{{ ludus_kali_tmux_conf_file }}"
+    dest: "{{ ludus_kali_user_home }}/.tmux.conf"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_tmux_conf_file | length > 0
+
+- name: Deploy minimal .tmux.conf from template
+  ansible.builtin.template:
+    src: tmux.conf.j2
+    dest: "{{ ludus_kali_user_home }}/.tmux.conf"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+  become: true
+  when: ludus_kali_tmux_conf_file | length == 0

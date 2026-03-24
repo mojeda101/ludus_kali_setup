@@ -1,0 +1,102 @@
+---
+- name: Assert target is a Debian-family system
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == "Debian"
+    fail_msg: "This role only supports Debian-based systems (Kali, Debian, Ubuntu)."
+
+# ---------------------------------------------------------------------------
+# User setup
+# ---------------------------------------------------------------------------
+- name: Ensure target user exists
+  ansible.builtin.user:
+    name: "{{ ludus_kali_user }}"
+    shell: "{{ ludus_kali_user_shell if ludus_kali_zsh_default_shell else '/bin/bash' }}"
+    create_home: true
+    state: present
+  become: true
+
+- name: Ensure .local/bin and pyenv shims are in sudoers secure_path
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers
+    regexp: '^Defaults\s+secure_path'
+    line: >-
+      Defaults    secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:{{ ludus_kali_user_home }}/.local/bin:{{ ludus_kali_pyenv_root }}/shims:{{ ludus_kali_pyenv_root }}/bin"
+    validate: /usr/sbin/visudo -cf %s
+  become: true
+
+# ---------------------------------------------------------------------------
+# SSH authorised keys
+# ---------------------------------------------------------------------------
+- name: Add SSH authorised keys
+  ansible.builtin.import_tasks: ssh_keys.yml
+  when: ludus_kali_ssh_authorized_keys | length > 0
+
+# ---------------------------------------------------------------------------
+# APT packages (includes all pyenv build deps)
+# ---------------------------------------------------------------------------
+- name: Install base APT packages
+  ansible.builtin.import_tasks: apt.yml
+
+# ---------------------------------------------------------------------------
+# pyenv + target Python version
+# ---------------------------------------------------------------------------
+- name: Install pyenv and build Python {{ ludus_kali_python_version }}
+  ansible.builtin.import_tasks: pyenv.yml
+  when: ludus_kali_pyenv_install | bool
+
+# ---------------------------------------------------------------------------
+# fzf
+# ---------------------------------------------------------------------------
+- name: Install fzf
+  ansible.builtin.import_tasks: fzf.yml
+  when: ludus_kali_fzf_install | bool
+
+# ---------------------------------------------------------------------------
+# pipx  (uses pyenv Python when available)
+# ---------------------------------------------------------------------------
+- name: Configure pipx and install tools
+  ansible.builtin.import_tasks: pipx.yml
+  when: ludus_kali_pipx_install | bool
+
+# ---------------------------------------------------------------------------
+# uv
+# ---------------------------------------------------------------------------
+- name: Install uv
+  ansible.builtin.import_tasks: uv.yml
+  when: ludus_kali_uv_install | bool
+
+# ---------------------------------------------------------------------------
+# impacket-shell-integration
+# ---------------------------------------------------------------------------
+- name: Install impacket-shell-integration
+  ansible.builtin.import_tasks: impacket_shell.yml
+  when: ludus_kali_impacket_shell_install | bool
+
+# ---------------------------------------------------------------------------
+# Neovim + LazyVim
+# ---------------------------------------------------------------------------
+- name: Install neovim and LazyVim
+  ansible.builtin.import_tasks: nvim.yml
+  when: ludus_kali_nvim_install | bool
+
+# ---------------------------------------------------------------------------
+# direnv + .envrc
+# ---------------------------------------------------------------------------
+- name: Install direnv and deploy .envrc
+  ansible.builtin.import_tasks: direnv.yml
+  when: ludus_kali_direnv_install | bool
+
+# ---------------------------------------------------------------------------
+# Zsh + Powerlevel10k
+# ---------------------------------------------------------------------------
+- name: Configure zsh and powerlevel10k
+  ansible.builtin.import_tasks: zsh.yml
+  when: ludus_kali_zsh_configure | bool
+
+# ---------------------------------------------------------------------------
+# Tmux
+# ---------------------------------------------------------------------------
+- name: Configure tmux
+  ansible.builtin.import_tasks: tmux.yml
+  when: ludus_kali_tmux_configure | bool

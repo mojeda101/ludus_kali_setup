@@ -1,0 +1,52 @@
+---
+# ---------------------------------------------------------------------------
+# direnv — per-directory environment loader
+# Installed via apt, hooked into zsh via zshrc template.
+# A pre-seeded ~/.envrc is deployed when ludus_kali_envrc_vars is non-empty.
+# ---------------------------------------------------------------------------
+
+- name: Install direnv via apt
+  ansible.builtin.apt:
+    name: direnv
+    state: present
+  become: true
+
+# ---------------------------------------------------------------------------
+# ~/.envrc — generated from role vars
+# ---------------------------------------------------------------------------
+- name: Deploy ~/.envrc from template
+  ansible.builtin.template:
+    src: envrc.j2
+    dest: "{{ ludus_kali_user_home }}/.envrc"
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0600"           # credentials file — no world/group read
+  become: true
+  when: ludus_kali_envrc_vars | length > 0 or ludus_kali_envrc_extra_lines | length > 0
+
+# direnv requires explicit trust before it will load a .envrc.
+# Run `direnv allow` as the target user so the home .envrc is active
+# immediately on first login without any manual step.
+- name: Trust ~/.envrc with direnv allow
+  ansible.builtin.command:
+    cmd: direnv allow "{{ ludus_kali_user_home }}/.envrc"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PATH: "/usr/local/bin:/usr/bin:/bin"
+  when: ludus_kali_envrc_vars | length > 0 or ludus_kali_envrc_extra_lines | length > 0
+  changed_when: true
+
+# Suppress the Kali developers MOTD banner — it fires after instant prompt
+# starts and causes p10k console-output warnings on every login.
+- name: Create ~/.hushlogin to suppress Kali MOTD
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.hushlogin"
+    state: touch
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  become: true

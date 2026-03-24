@@ -1,0 +1,25 @@
+---
+# ---------------------------------------------------------------------------
+# SSH authorised keys — add each key from ludus_kali_ssh_authorized_keys
+# to ~/.ssh/authorized_keys for the target user.
+# Uses ansible.posix.authorized_key which is idempotent and safe to re-run.
+# ---------------------------------------------------------------------------
+
+- name: Ensure ~/.ssh directory exists
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.ssh"
+    state: directory
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0700"
+  become: true
+
+- name: Add authorised SSH public keys
+  ansible.posix.authorized_key:
+    user: "{{ ludus_kali_user }}"
+    key: "{{ item }}"
+    state: present
+  become: true
+  loop: "{{ ludus_kali_ssh_authorized_keys }}"
+  loop_control:
+    label: "{{ item | truncate(40, true, '...') }}"

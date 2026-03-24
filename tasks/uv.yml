@@ -1,0 +1,61 @@
+---
+- name: Check if uv is already installed
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_user_home }}/.local/bin/uv"
+  register: _uv_bin
+
+- name: Download uv installer script
+  ansible.builtin.get_url:
+    url: https://astral.sh/uv/install.sh
+    dest: /tmp/uv_install.sh
+    mode: "0755"
+    force: true
+  become: true
+  when: not _uv_bin.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Install uv (latest)
+  ansible.builtin.command:
+    cmd: /tmp/uv_install.sh
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    UV_INSTALL_DIR: "{{ ludus_kali_user_home }}/.local/bin"
+  when:
+    - not _uv_bin.stat.exists or ludus_kali_force_reinstall | bool
+    - ludus_kali_uv_version == "latest"
+  changed_when: true
+
+- name: Install specific uv version
+  ansible.builtin.command:
+    cmd: /tmp/uv_install.sh --version "{{ ludus_kali_uv_version }}"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    UV_INSTALL_DIR: "{{ ludus_kali_user_home }}/.local/bin"
+  when:
+    - not _uv_bin.stat.exists or ludus_kali_force_reinstall | bool
+    - ludus_kali_uv_version != "latest"
+  changed_when: true
+
+- name: Remove installer script
+  ansible.builtin.file:
+    path: /tmp/uv_install.sh
+    state: absent
+  become: true
+
+- name: Ensure uv shell completions are loaded in zshrc
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.zshrc"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - uv"
+    block: |
+      # uv shell completions
+      if command -v uv &>/dev/null; then
+        eval "$(uv generate-shell-completion zsh)"
+        eval "$(uvx --generate-shell-completion zsh)"
+      fi
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true

@@ -1,0 +1,23 @@
+# ~/.envrc — managed by Ansible role ludus_kali_setup
+# Loaded automatically by direnv when you cd into ~ or any subdirectory.
+# Edit freely; re-run the role with ludus_kali_force_reinstall=true to reset.
+#
+# Re-trust after manual edits: direnv allow ~/.envrc
+
+# ---------------------------------------------------------------------------
+# Exported credentials and target variables
+# ---------------------------------------------------------------------------
+{% for key, value in ludus_kali_envrc_vars.items() %}
+{% if value is not none and value | string | length > 0 %}
+export {{ key }}="{{ value }}"
+{% else %}
+export {{ key }}=""
+{% endif %}
+{% endfor %}
+
+{% if ludus_kali_envrc_extra_lines | length > 0 %}
+# ---------------------------------------------------------------------------
+# Extra lines
+# ---------------------------------------------------------------------------
+{{ ludus_kali_envrc_extra_lines }}
+{% endif %}

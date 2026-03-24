@@ -1,0 +1,115 @@
+---
+# ---------------------------------------------------------------------------
+# pyenv — per-user install.
+# Builds every version in ludus_kali_python_versions and sets
+# ludus_kali_python_global as the active global.
+# ---------------------------------------------------------------------------
+
+- name: Check if pyenv is already installed
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_pyenv_root }}/bin/pyenv"
+  register: _pyenv_bin
+
+- name: Clone pyenv
+  ansible.builtin.git:
+    repo: https://github.com/pyenv/pyenv.git
+    dest: "{{ ludus_kali_pyenv_root }}"
+    depth: 1
+    version: master
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: not _pyenv_bin.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Build pyenv bash extensions (speeds up pyenv init)
+  ansible.builtin.command:
+    cmd: src/configure && make -C src
+    chdir: "{{ ludus_kali_pyenv_root }}"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: not _pyenv_bin.stat.exists or ludus_kali_force_reinstall | bool
+  changed_when: true
+  failed_when: false   # extensions are optional — pure-bash fallback works fine
+
+# ---------------------------------------------------------------------------
+# Build each requested Python version (idempotent — skips existing ones)
+# ---------------------------------------------------------------------------
+- name: Check which Python versions are already built
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_pyenv_root }}/versions/{{ item }}/bin/python3"
+  loop: "{{ ludus_kali_python_versions }}"
+  register: _pyenv_version_stat
+
+- name: "Build Python versions via pyenv (may take several minutes each)"
+  ansible.builtin.command:
+    cmd: "{{ ludus_kali_pyenv_root }}/bin/pyenv install {{ item.item }}"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PYENV_ROOT: "{{ ludus_kali_pyenv_root }}"
+    PATH: "{{ ludus_kali_pyenv_root }}/bin:{{ ludus_kali_pyenv_root }}/shims:/usr/local/bin:/usr/bin:/bin"
+  loop: "{{ _pyenv_version_stat.results }}"
+  when: not item.stat.exists or ludus_kali_force_reinstall | bool
+  changed_when: true
+  loop_control:
+    label: "{{ item.item }}"
+
+# ---------------------------------------------------------------------------
+# Set global — ludus_kali_python_global becomes the default `python3`
+# The full list is also written so `pyenv versions` shows all installed ones
+# ---------------------------------------------------------------------------
+- name: "Set Python {{ ludus_kali_python_global }} as pyenv global"
+  ansible.builtin.command:
+    cmd: "{{ ludus_kali_pyenv_root }}/bin/pyenv global {{ ludus_kali_python_global }}"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PYENV_ROOT: "{{ ludus_kali_pyenv_root }}"
+    PATH: "{{ ludus_kali_pyenv_root }}/bin:{{ ludus_kali_pyenv_root }}/shims:/usr/local/bin:/usr/bin:/bin"
+  changed_when: true
+
+# ---------------------------------------------------------------------------
+# Upgrade pip in every built version
+# ---------------------------------------------------------------------------
+- name: Upgrade pip in all pyenv-managed versions
+  ansible.builtin.command:
+    cmd: >-
+      {{ ludus_kali_pyenv_root }}/versions/{{ item }}/bin/python3
+      -m pip install --upgrade pip
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+  loop: "{{ ludus_kali_python_versions }}"
+  changed_when: false
+
+# ---------------------------------------------------------------------------
+# Shell init
+# ---------------------------------------------------------------------------
+- name: Ensure pyenv is initialised in .zshrc
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.zshrc"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - pyenv"
+    block: |
+      export PYENV_ROOT="{{ ludus_kali_pyenv_root }}"
+      export PATH="$PYENV_ROOT/bin:$PATH"
+      if command -v pyenv &>/dev/null; then
+        eval "$(pyenv init -)"
+      fi
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true
+
+- name: Ensure pyenv is initialised in .profile (for non-interactive sessions)
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.profile"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - pyenv"
+    block: |
+      export PYENV_ROOT="{{ ludus_kali_pyenv_root }}"
+      export PATH="$PYENV_ROOT/bin:$PYENV_ROOT/shims:$PATH"
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true

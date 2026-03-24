@@ -1,0 +1,54 @@
+---
+- name: Check if fzf is already installed
+  ansible.builtin.stat:
+    path: /usr/bin/fzf
+  register: _fzf_bin
+
+- name: Install fzf via APT (Kali repos)
+  ansible.builtin.apt:
+    name: fzf
+    state: present
+  become: true
+  when:
+    - ludus_kali_fzf_apt | bool
+    - not _fzf_bin.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Check if fzf is installed after apt attempt
+  ansible.builtin.stat:
+    path: /usr/bin/fzf
+  register: _fzf_bin_post_apt
+  when: ludus_kali_fzf_apt | bool
+
+# Fallback: git clone installer when apt is disabled or failed
+- name: Clone fzf from GitHub (non-apt path)
+  ansible.builtin.git:
+    repo: "https://github.com/junegunn/fzf.git"
+    dest: "{{ ludus_kali_user_home }}/.fzf"
+    version: "v{{ ludus_kali_fzf_version }}"
+    depth: 1
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when:
+    - not ludus_kali_fzf_apt | bool
+    - not _fzf_bin.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Run fzf install script (non-apt path)
+  ansible.builtin.command:
+    cmd: "{{ ludus_kali_user_home }}/.fzf/install --all --no-update-rc"
+    creates: "{{ ludus_kali_user_home }}/.fzf/bin/fzf"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: not ludus_kali_fzf_apt | bool
+
+- name: Ensure fzf key-bindings sourced in zshrc (non-apt path)
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.zshrc"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - fzf"
+    block: |
+      # fzf key-bindings and completion
+      [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true
+  when: not ludus_kali_fzf_apt | bool

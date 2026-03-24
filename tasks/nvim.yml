@@ -1,0 +1,168 @@
+---
+# ---------------------------------------------------------------------------
+# Neovim + LazyVim
+#
+# Kali's apt neovim is often too old for LazyVim (needs >= 0.9, ideally 0.10+).
+# We install the official stable AppImage for a version-independent install.
+# LazyVim starter is then cloned to ~/.config/nvim and bootstrapped headlessly.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Neovim binary — AppImage
+# ---------------------------------------------------------------------------
+- name: Check if neovim AppImage is already installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/nvim
+  register: _nvim_bin
+
+- name: Download neovim stable AppImage
+  ansible.builtin.get_url:
+    url: https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.appimage
+    dest: /usr/local/bin/nvim
+    mode: "0755"
+    force: "{{ ludus_kali_force_reinstall | bool }}"
+  become: true
+  when: not _nvim_bin.stat.exists or ludus_kali_force_reinstall | bool
+
+# AppImage needs FUSE — extract it instead for environments without fuse support
+- name: Test if nvim AppImage runs directly
+  ansible.builtin.command:
+    cmd: /usr/local/bin/nvim --version
+  register: _nvim_test
+  changed_when: false
+  failed_when: false
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+
+- name: Extract AppImage (fallback for no-FUSE environments like Ludus VMs)
+  ansible.builtin.shell: |
+    set -e
+    cd /tmp
+    cp /usr/local/bin/nvim /tmp/nvim.appimage
+    chmod +x /tmp/nvim.appimage
+    /tmp/nvim.appimage --appimage-extract
+    rm -rf /usr/local/lib/nvim-squashfs-root
+    mv /tmp/squashfs-root /usr/local/lib/nvim-squashfs-root
+    ln -sf /usr/local/lib/nvim-squashfs-root/AppRun /usr/local/bin/nvim
+    rm -f /tmp/nvim.appimage
+  become: true
+  when:
+    - _nvim_test.rc != 0
+    - not _nvim_bin.stat.exists or ludus_kali_force_reinstall | bool
+  changed_when: true
+
+# ---------------------------------------------------------------------------
+# LazyVim runtime dependencies
+# ---------------------------------------------------------------------------
+- name: Install LazyVim runtime dependencies via apt
+  ansible.builtin.apt:
+    name:
+      - ripgrep          # telescope live grep
+      - fd-find          # file finder (fd)
+      - fuse             # needed if running AppImage directly
+      - nodejs           # LSP / Mason tools
+      - npm              # Mason tool installer
+      - unzip            # Mason zip extraction
+      - wget             # Mason downloads
+      - curl             # Mason downloads
+      - xclip            # system clipboard support
+      - xsel             # system clipboard fallback
+      - lazygit          # LazyGit integration
+    state: present
+  become: true
+  ignore_errors: true   # lazygit may not be in all Kali repos — non-fatal
+
+# fd is installed as fd-find on Debian; LazyVim expects `fd`
+- name: Ensure fd symlink exists
+  ansible.builtin.file:
+    src: /usr/bin/fdfind
+    dest: /usr/local/bin/fd
+    state: link
+    force: true
+  become: true
+  failed_when: false
+
+# ---------------------------------------------------------------------------
+# LazyVim starter config
+# ---------------------------------------------------------------------------
+- name: Check if LazyVim config already exists
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_user_home }}/.config/nvim/lua/config/lazy.lua"
+  register: _lazyvim_config
+
+- name: Ensure ~/.config/nvim parent exists
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.config"
+    state: directory
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0755"
+  become: true
+
+- name: Back up existing nvim config
+  ansible.builtin.command:
+    cmd: "mv {{ ludus_kali_user_home }}/.config/nvim {{ ludus_kali_user_home }}/.config/nvim.bak"
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when:
+    - _lazyvim_config.stat.exists
+    - ludus_kali_force_reinstall | bool
+  changed_when: true
+  failed_when: false
+
+- name: Clone LazyVim starter config
+  ansible.builtin.git:
+    repo: https://github.com/LazyVim/starter.git
+    dest: "{{ ludus_kali_user_home }}/.config/nvim"
+    depth: 1
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: not _lazyvim_config.stat.exists or ludus_kali_force_reinstall | bool
+
+- name: Remove .git from starter (so user can add their own repo)
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.config/nvim/.git"
+    state: absent
+  become: true
+  when: not _lazyvim_config.stat.exists or ludus_kali_force_reinstall | bool
+
+# ---------------------------------------------------------------------------
+# Headless bootstrap — install all plugins on first run
+# ---------------------------------------------------------------------------
+- name: Bootstrap LazyVim plugins headlessly
+  ansible.builtin.command:
+    cmd: /usr/local/bin/nvim --headless "+Lazy! sync" +qa
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    XDG_CONFIG_HOME: "{{ ludus_kali_user_home }}/.config"
+    XDG_DATA_HOME: "{{ ludus_kali_user_home }}/.local/share"
+    XDG_STATE_HOME: "{{ ludus_kali_user_home }}/.local/state"
+    XDG_CACHE_HOME: "{{ ludus_kali_user_home }}/.cache"
+  when: not _lazyvim_config.stat.exists or ludus_kali_force_reinstall | bool
+  changed_when: true
+  async: 300     # plugin installs can take a while
+  poll: 10
+
+# ---------------------------------------------------------------------------
+# Alias nvim → vim
+# ---------------------------------------------------------------------------
+- name: Ensure vim alias is in .zshrc
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.zshrc"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - nvim"
+    block: |
+      # Prefer nvim over vim
+      if command -v nvim &>/dev/null; then
+        alias vim='nvim'
+        alias vi='nvim'
+        export EDITOR='nvim'
+        export VISUAL='nvim'
+      fi
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true

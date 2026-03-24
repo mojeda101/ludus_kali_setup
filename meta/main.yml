@@ -1,0 +1,21 @@
+galaxy_info:
+  role_name: ludus_kali_setup
+  author: mojeda101
+  description: An Ansible role that bootstraps a Kali Linux VM in Ludus with zsh (powerlevel10k), fzf, pipx, and uv and other tools.
+  license: MIT
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+  galaxy_tags:
+    - kali
+    - linux
+    - security
+    - ludus
+    - zsh
+    - fzf
+    - pipx
+    - uv
+
+dependencies: []

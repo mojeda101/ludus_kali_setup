@@ -1,0 +1,91 @@
+---
+# ---------------------------------------------------------------------------
+# impacket-shell-integration
+# https://github.com/dadevel/impacket-shell-integration
+#
+# Clones the repo to ~/.local/share/impacket-shell-integration.
+# Shell sourcing (krbconf.sh / proxyconf.sh) is handled by the zshrc template.
+# p10k segment definitions are sourced inside files/p10k.zsh.
+# ---------------------------------------------------------------------------
+
+- name: Install proxychains-ng (required by proxyconf)
+  ansible.builtin.apt:
+    name: proxychains4
+    state: present
+  become: true
+  failed_when: false
+
+- name: Ensure ~/.local/share exists
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.local/share"
+    state: directory
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0755"
+  become: true
+
+- name: Check if impacket-shell-integration is already cloned
+  ansible.builtin.stat:
+    path: "{{ ludus_kali_user_home }}/.local/share/impacket-shell-integration/krbconf.sh"
+  register: _isi_stat
+
+- name: Find libproxychains shared object path
+  ansible.builtin.find:
+    paths:
+      - /usr/lib/x86_64-linux-gnu
+      - /usr/lib/aarch64-linux-gnu
+      - /usr/lib
+    patterns:
+      - "libproxychains.so.4"
+      - "libproxychains4.so"
+    recurse: false
+  register: _proxychains_lib
+  become: true
+
+- name: Create /usr/lib/libproxychains4.so symlink (expected path for proxyconf)
+  ansible.builtin.file:
+    src: "{{ _proxychains_lib.files[0].path }}"
+    dest: /usr/lib/libproxychains4.so
+    state: link
+    force: true
+  become: true
+  when: _proxychains_lib.files | length > 0
+
+- name: Configure /etc/proxychains4.conf for dynamic_chain mode
+  ansible.builtin.copy:
+    dest: /etc/proxychains4.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # proxychains4.conf — managed by Ansible role ludus_kali_setup
+      # dynamic_chain: dead proxies are skipped, at least one must work
+      dynamic_chain
+      quiet_mode
+      proxy_dns
+      remote_dns_subnet 224
+      tcp_read_time_out 15000
+      tcp_connect_time_out 8000
+      [ProxyList]
+      # proxyconf will append/replace entries here at runtime
+      # socks5 127.0.0.1 1080
+  become: true
+
+- name: Ensure proxychains symlink exists (proxychains4 → proxychains)
+  ansible.builtin.file:
+    src: /usr/bin/proxychains4
+    dest: /usr/bin/proxychains
+    state: link
+    force: true
+  become: true
+  failed_when: false
+
+- name: Clone impacket-shell-integration
+  ansible.builtin.git:
+    repo: https://github.com/dadevel/impacket-shell-integration.git
+    dest: "{{ ludus_kali_user_home }}/.local/share/impacket-shell-integration"
+    depth: 1
+    version: main
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  when: not _isi_stat.stat.exists or ludus_kali_force_reinstall | bool

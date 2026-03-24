@@ -1,0 +1,126 @@
+---
+# ---------------------------------------------------------------------------
+# Determine which Python binary to use for pipx.
+# When pyenv is enabled and the version is built, use it explicitly so that
+# all pipx venvs are created with the correct, known-good Python.
+# Fall back to system python3 if pyenv is disabled.
+# ---------------------------------------------------------------------------
+- name: Set pipx Python binary (pyenv)
+  ansible.builtin.set_fact:
+    _pipx_python: "{{ ludus_kali_pyenv_root }}/versions/{{ ludus_kali_python_global }}/bin/python3"
+  when: ludus_kali_pyenv_install | bool
+
+- name: Set pipx Python binary (system fallback)
+  ansible.builtin.set_fact:
+    _pipx_python: "/usr/bin/python3"
+  when: not ludus_kali_pyenv_install | bool
+
+- name: Verify chosen Python binary exists
+  ansible.builtin.stat:
+    path: "{{ _pipx_python }}"
+  register: _pipx_python_stat
+
+- name: Fail with helpful message if Python binary is missing
+  ansible.builtin.fail:
+    msg: >-
+      Python binary not found at {{ _pipx_python }}.
+      If pyenv is enabled, ensure the build completed successfully.
+      You can re-run with ludus_kali_force_reinstall=true.
+  when: not _pipx_python_stat.stat.exists
+
+# ---------------------------------------------------------------------------
+# pipx environment setup
+# ---------------------------------------------------------------------------
+- name: Ensure pipx bin dir exists
+  ansible.builtin.file:
+    path: "{{ ludus_kali_user_home }}/.local/bin"
+    state: directory
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+    mode: "0755"
+  become: true
+
+- name: Ensure PIPX_HOME, PIPX_DEFAULT_PYTHON and PATH are set in .profile
+  ansible.builtin.blockinfile:
+    path: "{{ ludus_kali_user_home }}/.profile"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - pipx"
+    block: |
+      export PIPX_HOME="{{ ludus_kali_user_home }}/.local/pipx"
+      export PIPX_DEFAULT_PYTHON="{{ _pipx_python }}"
+      export PATH="{{ ludus_kali_user_home }}/.local/bin:$PATH"
+    create: true
+    owner: "{{ ludus_kali_user }}"
+    group: "{{ ludus_kali_user }}"
+  become: true
+
+- name: Run pipx ensurepath
+  ansible.builtin.command:
+    cmd: pipx ensurepath
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PIPX_DEFAULT_PYTHON: "{{ _pipx_python }}"
+  changed_when: false
+
+# ---------------------------------------------------------------------------
+# Install tools from PyPI (entries without a 'git' key)
+#
+# Supported per-item keys:
+#   name         (required) PyPI package name
+#   version      (optional) pin to a specific version
+#   include_deps (optional) pass --include-deps to pipx
+#   pip_args     (optional) extra args via --pip-args
+#                e.g. "--only-binary=lxml" for packages with troublesome C extensions
+# ---------------------------------------------------------------------------
+- name: Install pipx tools from PyPI
+  ansible.builtin.command:
+    cmd: >-
+      pipx install
+      --python {{ _pipx_python }}
+      {{ item.name }}{% if item.version is defined %}=={{ item.version }}{% endif %}
+      {% if item.include_deps is defined and item.include_deps %}--include-deps{% endif %}
+      {% if item.pip_args is defined %}--pip-args="{{ item.pip_args }}"{% endif %}
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PIPX_DEFAULT_PYTHON: "{{ _pipx_python }}"
+    PATH: "{{ ludus_kali_user_home }}/.local/bin:{{ ludus_kali_pyenv_root }}/bin:{{ ludus_kali_pyenv_root }}/shims:/usr/local/bin:/usr/bin:/bin"
+  loop: "{{ ludus_kali_pipx_tools | selectattr('git', 'undefined') | list }}"
+  register: _pipx_pypi
+  changed_when: "'installed package' in _pipx_pypi.stdout"
+  failed_when:
+    - _pipx_pypi.rc != 0
+    - "'already seems to be installed' not in _pipx_pypi.stdout"
+    - "'already seems to be installed' not in _pipx_pypi.stderr"
+  when: ludus_kali_pipx_tools | selectattr('git', 'undefined') | list | length > 0
+
+# ---------------------------------------------------------------------------
+# Install tools from git URLs (entries with a 'git' key)
+# Use this for tools not published to PyPI, e.g.:
+#   - name: targetedKerberoast
+#     git: https://github.com/ShutdownRepo/targetedKerberoast.git
+# ---------------------------------------------------------------------------
+- name: Install pipx tools from git
+  ansible.builtin.command:
+    cmd: >-
+      pipx install
+      --python {{ _pipx_python }}
+      git+{{ item.git }}
+      {% if item.include_deps is defined and item.include_deps %}--include-deps{% endif %}
+      {% if item.pip_args is defined %}--pip-args="{{ item.pip_args }}"{% endif %}
+  become: true
+  become_user: "{{ ludus_kali_user }}"
+  environment:
+    HOME: "{{ ludus_kali_user_home }}"
+    PIPX_DEFAULT_PYTHON: "{{ _pipx_python }}"
+    PATH: "{{ ludus_kali_user_home }}/.local/bin:{{ ludus_kali_pyenv_root }}/bin:{{ ludus_kali_pyenv_root }}/shims:/usr/local/bin:/usr/bin:/bin"
+  loop: "{{ ludus_kali_pipx_tools | selectattr('git', 'defined') | list }}"
+  register: _pipx_git
+  changed_when: "'installed package' in _pipx_git.stdout"
+  failed_when:
+    - _pipx_git.rc != 0
+    - "'already seems to be installed' not in _pipx_git.stdout"
+    - "'already seems to be installed' not in _pipx_git.stderr"
+  when: ludus_kali_pipx_tools | selectattr('git', 'defined') | list | length > 0

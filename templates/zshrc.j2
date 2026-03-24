@@ -1,0 +1,154 @@
+# .zshrc — managed by Ansible role ludus_kali_setup
+# Manually sourced: powerlevel10k instant-prompt must come first
+
+# Suppress instant prompt console-output warnings (e.g. SSH MOTD, direnv output).
+# Must be set BEFORE sourcing the instant prompt — setting it in p10k.zsh is too late.
+typeset -g POWERLEVEL9K_INSTANT_PROMPT=quiet
+
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# ---------------------------------------------------------------------------
+# pyenv — must come before oh-my-zsh so shims are on PATH
+# ---------------------------------------------------------------------------
+{% if ludus_kali_pyenv_install %}
+export PYENV_ROOT="{{ ludus_kali_pyenv_root }}"
+export PATH="$PYENV_ROOT/bin:$PATH"
+if command -v pyenv &>/dev/null; then
+  eval "$(pyenv init -)"
+fi
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# oh-my-zsh
+# ---------------------------------------------------------------------------
+export ZSH="{{ ludus_kali_user_home }}/.oh-my-zsh"
+ZSH_THEME="{{ ludus_kali_omz_theme }}"
+
+# Plugins — order matters: fzf-tab before syntax-highlighting, syntax-highlighting last
+plugins=(
+  git
+  sudo
+  history
+  dirhistory
+  colored-man-pages
+  command-not-found
+{% for plugin in ludus_kali_omz_extra_plugins %}
+  {{ plugin }}
+{% endfor %}
+)
+
+source $ZSH/oh-my-zsh.sh
+
+# ---------------------------------------------------------------------------
+# Path — pipx, uv, local bins
+# ---------------------------------------------------------------------------
+export PATH="{{ ludus_kali_user_home }}/.local/bin:$PATH"
+
+# ---------------------------------------------------------------------------
+# fzf
+# ---------------------------------------------------------------------------
+{% if ludus_kali_fzf_install %}
+{% if ludus_kali_fzf_apt %}
+# fzf installed via apt — load key-bindings and completion
+source /usr/share/doc/fzf/examples/key-bindings.zsh 2>/dev/null || true
+source /usr/share/zsh/vendor-completions/_fzf 2>/dev/null || true
+{% else %}
+# fzf installed via git clone
+[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+{% endif %}
+
+# fzf options
+export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border --ansi'
+export FZF_DEFAULT_COMMAND='find . -type f 2>/dev/null'
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# uv
+# ---------------------------------------------------------------------------
+{% if ludus_kali_uv_install %}
+if command -v uv &>/dev/null; then
+  eval "$(uv generate-shell-completion zsh)"
+  eval "$(uvx --generate-shell-completion zsh)"
+fi
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# pipx
+# ---------------------------------------------------------------------------
+{% if ludus_kali_pipx_install %}
+export PIPX_HOME="{{ ludus_kali_user_home }}/.local/pipx"
+eval "$(register-python-argcomplete pipx)" 2>/dev/null || true
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# direnv
+# ---------------------------------------------------------------------------
+{% if ludus_kali_direnv_install %}
+if command -v direnv &>/dev/null; then
+  eval "$(direnv hook zsh)"
+fi
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# impacket-shell-integration — krbconf / proxyconf
+# ---------------------------------------------------------------------------
+{% if ludus_kali_impacket_shell_install %}
+() {
+  local _isi="{{ ludus_kali_user_home }}/.local/share/impacket-shell-integration"
+  [[ -f "$_isi/krbconf.sh"   ]] && source "$_isi/krbconf.sh"
+  [[ -f "$_isi/proxyconf.sh" ]] && source "$_isi/proxyconf.sh"
+}
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# Aliases
+# ---------------------------------------------------------------------------
+# lsd — drop-in ls replacement with icons and colours
+if command -v lsd &>/dev/null; then
+  alias ls='lsd'
+  alias ll='lsd -lah --git'
+  alias lt='lsd -a --tree --depth 2'
+  alias la='lsd -a'
+  alias l='lsd -CF'
+  alias l.='lsd -d .*'
+else
+  alias ll='ls -lah --color=auto'
+  alias la='ls -A --color=auto'
+  alias l='ls -CF --color=auto'
+fi
+
+# bat — cat replacement with syntax highlighting
+if command -v bat &>/dev/null; then
+  alias cat='bat --paging=never'
+  alias catp='bat'                    # cat with paging
+fi
+
+alias grep='grep --color=auto'
+alias ip='ip -c'
+alias ..='cd ..'
+alias ...='cd ../..'
+
+# ---------------------------------------------------------------------------
+# fzf-tab configuration
+# ---------------------------------------------------------------------------
+{% if ludus_kali_fzf_install %}
+# Disable sort when completing `git checkout`
+zstyle ':completion:*:git-checkout:*' sort false
+# Display group descriptions
+zstyle ':completion:*:descriptions' format '[%d]'
+# Preview directory contents on tab
+zstyle ':fzf-tab:complete:cd:*' fzf-preview 'lsd --color=always --icons $realpath 2>/dev/null || ls --color=always $realpath'
+# Switch groups with < and >
+zstyle ':fzf-tab:*' switch-group '<' '>'
+# Use fzf-tab for all completions
+zstyle ':fzf-tab:*' fzf-flags --height=50% --layout=reverse --border
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# Powerlevel10k config
+# ---------------------------------------------------------------------------
+[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

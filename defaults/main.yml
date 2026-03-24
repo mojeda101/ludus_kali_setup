@@ -1,0 +1,189 @@
+---
+# ---------------------------------------------------------------------------
+# Target user
+# ---------------------------------------------------------------------------
+# The non-root user to configure (created if absent).
+# Defaults to 'kali' which is the standard Kali template user in Ludus.
+ludus_kali_user: kali
+ludus_kali_user_home: "/home/{{ ludus_kali_user }}"
+ludus_kali_user_shell: /usr/bin/zsh
+
+# ---------------------------------------------------------------------------
+# SSH authorised keys
+# ---------------------------------------------------------------------------
+# List of SSH public keys to add to ~/.ssh/authorized_keys for ludus_kali_user.
+# Each entry is a full public key string (ssh-ed25519 / ssh-rsa / ecdsa).
+# Leave empty to skip.
+#
+# Example role_vars:
+#   ludus_kali_ssh_authorized_keys:
+#     - "ssh-ed25519 AAAAC3Nza... user@host"
+#     - "ssh-ed25519 AAAAC3Nzb... workstation"
+ludus_kali_ssh_authorized_keys: []
+
+# ---------------------------------------------------------------------------
+# APT packages
+# ---------------------------------------------------------------------------
+# Base packages always installed.
+# libssl-dev, zlib1g-dev, etc. are pyenv build deps and benefit the whole stack.
+ludus_kali_base_packages:
+  - zsh
+  - git
+  - curl
+  - wget
+  - unzip
+  - jq
+  - tmux
+  - pipx
+  - bat                # cat with syntax highlighting (aliased as cat)
+  - lsd                # ls with icons and colours (aliased as ls)
+  # pyenv build dependencies (covers all CPython versions)
+  - build-essential
+  - libssl-dev
+  - zlib1g-dev
+  - libbz2-dev
+  - libreadline-dev
+  - libsqlite3-dev
+  - libncursesw5-dev
+  - xz-utils
+  - tk-dev
+  - libxml2-dev
+  - libxmlsec1-dev
+  - libffi-dev
+  - liblzma-dev
+  # pipx tool native-extension deps
+  - libxslt1-dev       # donpapi → lxml
+  - libkrb5-dev        # ldeep, impacket → gssapi/krb5
+  - gcc
+  - python3-dev
+
+# Optional extra packages (add to role_vars as needed)
+ludus_kali_extra_packages: []
+
+# ---------------------------------------------------------------------------
+# pyenv
+# ---------------------------------------------------------------------------
+ludus_kali_pyenv_install: true
+# List of Python versions to build via pyenv.
+# All versions are installed; ludus_kali_python_global is set as the global default
+# and is the version used by pipx.
+ludus_kali_python_versions:
+  - "3.12.9"   # global default — matches Kali 2024.4+, required by certipy-ad
+  - "3.11.9"   # older tools that haven't migrated to 3.12
+# The version set as `pyenv global` and used by pipx.
+# Must be present in ludus_kali_python_versions.
+ludus_kali_python_global: "3.12.9"
+# Where pyenv is cloned (per-user)
+ludus_kali_pyenv_root: "{{ ludus_kali_user_home }}/.pyenv"
+
+# ---------------------------------------------------------------------------
+# fzf
+# ---------------------------------------------------------------------------
+ludus_kali_fzf_install: true
+# Install from apt (kali repos carry fzf) — set false to use git clone instead
+ludus_kali_fzf_apt: true
+# fzf git version used only when ludus_kali_fzf_apt is false
+ludus_kali_fzf_version: "0.54.3"
+
+# ---------------------------------------------------------------------------
+# pipx
+# ---------------------------------------------------------------------------
+ludus_kali_pipx_install: true
+# pipx tools to install — list of dicts
+# Required key:
+#   name:        PyPI package name (also used as display name for git installs)
+# Optional keys:
+#   version:     pin to a specific PyPI version  e.g. "0.12.0"
+#   git:         install from this git URL instead of PyPI
+#   include_deps pass --include-deps to pipx
+#   pip_args:    extra flags via --pip-args  e.g. "--only-binary=lxml"
+ludus_kali_pipx_tools: []
+
+# ---------------------------------------------------------------------------
+# uv
+# ---------------------------------------------------------------------------
+ludus_kali_uv_install: true
+# Install uv for the target user via the official installer script
+ludus_kali_uv_version: "latest"          # "latest" or a semver like "0.4.18"
+
+# ---------------------------------------------------------------------------
+# Zsh / Powerlevel10k
+# ---------------------------------------------------------------------------
+ludus_kali_zsh_configure: true
+# Make zsh the default shell for ludus_kali_user
+ludus_kali_zsh_default_shell: true
+# Install oh-my-zsh
+ludus_kali_omz_install: true
+ludus_kali_omz_theme: "powerlevel10k/powerlevel10k"
+# Powerlevel10k repo
+ludus_kali_p10k_repo: "https://github.com/romkatv/powerlevel10k.git"
+ludus_kali_p10k_depth: 1
+# Additional oh-my-zsh plugins (beyond the defaults)
+ludus_kali_omz_extra_plugins:
+  - fzf-tab               # fzf-powered tab completion (must come before syntax-highlighting)
+  - zsh-autosuggestions
+  - zsh-syntax-highlighting
+# Copy a pre-baked .p10k.zsh from files/ if present; leave empty to skip
+ludus_kali_p10k_config_file: ""          # e.g. "p10k.zsh"
+# Copy a pre-baked .zshrc from files/ if present; leave empty to use the
+# role-generated one
+ludus_kali_zshrc_file: ""               # e.g. "zshrc"
+
+# ---------------------------------------------------------------------------
+# Tmux
+# ---------------------------------------------------------------------------
+ludus_kali_tmux_configure: true
+# Copy a .tmux.conf from files/ if present; leave empty to use the minimal default
+ludus_kali_tmux_conf_file: ""
+
+# ---------------------------------------------------------------------------
+# Idempotency / caching
+# ---------------------------------------------------------------------------
+# Re-run even if marker files already exist
+ludus_kali_force_reinstall: false
+
+# ---------------------------------------------------------------------------
+# impacket-shell-integration
+# ---------------------------------------------------------------------------
+ludus_kali_impacket_shell_install: true
+
+# ---------------------------------------------------------------------------
+# Neovim + LazyVim
+# ---------------------------------------------------------------------------
+ludus_kali_nvim_install: true
+# Install neovim from the official stable AppImage (bypasses outdated apt version)
+ludus_kali_nvim_appimage: true
+
+# ---------------------------------------------------------------------------
+# direnv
+# ---------------------------------------------------------------------------
+ludus_kali_direnv_install: true
+
+# Deploy a pre-seeded ~/.envrc to the user's home directory.
+# Each key becomes an exported environment variable in the shell.
+# Leave ludus_kali_envrc_vars as an empty dict to skip .envrc deployment.
+#
+# Example role_vars:
+#   ludus_kali_envrc_vars:
+#     # --- AD target ---
+#     DOMAIN: "somedomain.local"
+#     DC_IP: "10.2.10.10"
+#     # --- credentials ---
+#     AD_USER: "domainadmin"
+#     AD_PASS: "Password1!"
+#     AD_HASH: ""
+#     # --- proxy / C2 ---
+#     SOCKS5_PROXY: "socks5://127.0.0.1:1080"
+#     HTTP_PROXY: ""
+#     HTTPS_PROXY: ""
+#     # --- misc ---
+#     WORKSPACE: "/home/kali/ops/somedomain"
+ludus_kali_envrc_vars: {}
+
+# Additional raw lines appended verbatim after the generated exports.
+# Useful for PATH extensions, source statements, or conditional logic.
+# Example:
+#   ludus_kali_envrc_extra_lines: |
+#     PATH_add ~/.local/bin
+#     export IMPACKET_DEBUG=0
+ludus_kali_envrc_extra_lines: ""
